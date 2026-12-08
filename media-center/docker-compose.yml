@@ -1,0 +1,76 @@
+# Media center di famiglia: Jellyfin + DuckDNS + Caddy (HTTPS) + fail2ban
+# Avvio:  cp .env.example .env  (poi compila .env)  &&  docker compose up -d
+
+services:
+  jellyfin:
+    image: jellyfin/jellyfin:latest
+    container_name: jellyfin
+    restart: unless-stopped
+    user: "${PUID}:${PGID}"
+    environment:
+      - TZ=${TZ}
+      - JELLYFIN_PublishedServerUrl=https://${DUCKDNS_SUBDOMAIN}.duckdns.org
+    volumes:
+      - ./data/jellyfin/config:/config
+      - ./data/jellyfin/cache:/cache
+      - ${MEDIA_PATH}:/media:ro
+    # Porta 8096 solo in LAN: da fuori si passa sempre da Caddy (HTTPS).
+    ports:
+      - "8096:8096"
+    networks: [media]
+    # Transcodifica hardware (Intel Quick Sync / AMD): togli il commento
+    # se il server ha una GPU integrata e /dev/dri esiste.
+    # devices:
+    #   - /dev/dri:/dev/dri
+    # group_add:
+    #   - "${RENDER_GID}"
+
+  duckdns:
+    image: lscr.io/linuxserver/duckdns:latest
+    container_name: duckdns
+    restart: unless-stopped
+    environment:
+      - PUID=${PUID}
+      - PGID=${PGID}
+      - TZ=${TZ}
+      - SUBDOMAINS=${DUCKDNS_SUBDOMAIN}
+      - TOKEN=${DUCKDNS_TOKEN}
+      - UPDATE_IP=ipv4
+      - LOG_FILE=true
+    volumes:
+      - ./data/duckdns:/config
+
+  caddy:
+    image: caddy:2
+    container_name: caddy
+    restart: unless-stopped
+    environment:
+      - DOMAIN=${DUCKDNS_SUBDOMAIN}.duckdns.org
+      - ACME_EMAIL=${ACME_EMAIL}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./data/caddy/data:/data
+      - ./data/caddy/config:/config
+      - ./data/caddy/logs:/var/log/caddy
+    networks: [media]
+    depends_on: [jellyfin]
+
+  # Banna gli IP che sbagliano troppe volte il login su Jellyfin.
+  fail2ban:
+    image: crazymax/fail2ban:latest
+    container_name: fail2ban
+    restart: unless-stopped
+    network_mode: host
+    cap_add: [NET_ADMIN, NET_RAW]
+    environment:
+      - TZ=${TZ}
+      - F2B_LOG_TARGET=STDOUT
+    volumes:
+      - ./fail2ban:/data
+      - ./data/jellyfin/config/log:/var/log/jellyfin:ro
+
+networks:
+  media:
