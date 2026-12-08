@@ -29,6 +29,15 @@ fi
 echo "Installo Jellyfin..."
 adb -s "$DEV" install -r "$APK"
 
+# Tailscale (facoltativo): per usare la chiavetta fuori casa senza aprire porte sul router
+if [ -n "${TAILSCALE_APK:-}" ] && [ -f "$TAILSCALE_APK" ]; then
+  echo "Installo Tailscale..."
+  adb -s "$DEV" install -r "$TAILSCALE_APK"
+elif [ "${INSTALL_TAILSCALE:-0}" = "1" ]; then
+  echo "Apro la pagina Tailscale sul Play Store: premi Installa col telecomando."
+  adb -s "$DEV" shell am start -a android.intent.action.VIEW -d "market://details?id=com.tailscale.ipn" >/dev/null 2>&1 || true
+fi
+
 # Disattiva alcune app inutili (facoltativo, reversibile con: pm enable-user)
 for p in ${DISABLE_PACKAGES:-}; do
   adb -s "$DEV" shell pm disable-user --user 0 "$p" >/dev/null 2>&1 || true

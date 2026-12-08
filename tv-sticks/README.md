@@ -20,6 +20,11 @@ Telecomando: quello incluso (con CEC accende e spegne anche la TV). Pile incluse
 3. `./provision.sh <IP_CHIAVETTA>` (accetta il popup sulla TV).
 4. Nell'app inserisci server e utente. Fine.
 
+## Fuori casa con Tailscale
+A casa la chiavetta raggiunge il server direttamente in LAN (`JELLYFIN_URL`). Tailscale serve solo se la porti fuori (nonni, vacanza):
+1. Con `INSTALL_TAILSCALE=1` lo script apre la pagina Tailscale sul Play Store: installa e accedi con l'account di famiglia (la TV mostra un codice o un QR da approvare dal telefono).
+2. Fuori casa, in Jellyfin usa `JELLYFIN_URL_TAILSCALE` come indirizzo del server. Nessuna porta aperta sul router.
+3. Sul server Tailscale deve essere attivo. Nella console Tailscale disattiva la scadenza chiave per la chiavetta, cosi' non va riautenticata.
+
 ## Server
-Con Tailscale (scelta principale) installa Tailscale anche sulla chiavetta dal Play Store e usa l'indirizzo Tailscale del server come `JELLYFIN_URL` per le TV fuori casa (es. seconda casa). Per le TV in casa basta l'IP di rete locale.
 Sul server abilita la transcodifica Quick Sync in `media-center/docker-compose.yml` (`/dev/dri`) per i file che la chiavetta non decodifica.
