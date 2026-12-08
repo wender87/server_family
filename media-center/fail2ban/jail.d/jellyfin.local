@@ -1,0 +1,11 @@
+[jellyfin]
+enabled  = true
+filter   = jellyfin
+# Jellyfin scrive un file di log al giorno: log_YYYYMMDD.log
+logpath  = /var/log/jellyfin/log_*.log
+maxretry = 5
+findtime = 10m
+bantime  = 1h
+# Caddy e Jellyfin girano in Docker: il blocco va messo nella catena DOCKER-USER
+chain    = DOCKER-USER
+action   = iptables-allports[name=jellyfin, chain=DOCKER-USER]
