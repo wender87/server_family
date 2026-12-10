@@ -2,4 +2,4 @@
 
 Server centrale per la famiglia.
 
-- [media-center/](media-center/README.md): Jellyfin con accesso remoto via DuckDNS e HTTPS
+- [media-center/](media-center/README.md): Jellyfin con Quick Sync e accesso remoto via Tailscale (DuckDNS opzionale)

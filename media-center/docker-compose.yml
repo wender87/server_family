@@ -1,5 +1,9 @@
-# Media center di famiglia: Jellyfin + DuckDNS + Caddy (HTTPS) + fail2ban
-# Avvio:  cp .env.example .env  (poi compila .env)  &&  docker compose up -d
+# Media center di famiglia.
+# Base (sempre attivo): Jellyfin con Quick Sync + Tailscale (accesso remoto, nessuna porta aperta).
+# Opzionale, profilo "ddns": DuckDNS + Caddy (HTTPS) + fail2ban, per chi non puo' usare Tailscale.
+#
+# Avvio base:      docker compose up -d
+# Con DuckDNS:     docker compose --profile ddns up -d
 
 services:
   jellyfin:
@@ -7,25 +11,44 @@ services:
     container_name: jellyfin
     restart: unless-stopped
     user: "${PUID}:${PGID}"
+    group_add:
+      - "${RENDER_GID}"   # gruppo render dell'host: getent group render | cut -d: -f3
+    devices:
+      - /dev/dri:/dev/dri # Intel Quick Sync (N100/N150)
     environment:
       - TZ=${TZ}
-      - JELLYFIN_PublishedServerUrl=https://${DUCKDNS_SUBDOMAIN}.duckdns.org
     volumes:
       - ./data/jellyfin/config:/config
       - ./data/jellyfin/cache:/cache
       - ${MEDIA_PATH}:/media:ro
-    # Porta 8096 solo in LAN: da fuori si passa sempre da Caddy (HTTPS).
+    # Porta 8096 raggiungibile in LAN e, tramite Tailscale, dai dispositivi della famiglia.
+    # Non va inoltrata sul router.
     ports:
       - "8096:8096"
     networks: [media]
-    # Transcodifica hardware (Intel Quick Sync / AMD): togli il commento
-    # se il server ha una GPU integrata e /dev/dri esiste.
-    # devices:
-    #   - /dev/dri:/dev/dri
-    # group_add:
-    #   - "${RENDER_GID}"
 
+  # Accesso remoto: il server entra nella tua rete Tailscale (VPN privata).
+  # Con network_mode host il server e' raggiungibile al suo IP/nome Tailscale
+  # (es. http://server-casa:8096) senza aprire porte sul router.
+  tailscale:
+    image: tailscale/tailscale:stable
+    container_name: tailscale
+    restart: unless-stopped
+    network_mode: host
+    cap_add: [NET_ADMIN, NET_RAW]
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    environment:
+      - TS_AUTHKEY=${TS_AUTHKEY}
+      - TS_HOSTNAME=${TS_HOSTNAME}
+      - TS_STATE_DIR=/var/lib/tailscale
+      - TS_USERSPACE=false
+    volumes:
+      - ./data/tailscale:/var/lib/tailscale
+
+  # ---- Profilo "ddns" (opzionale) -------------------------------------
   duckdns:
+    profiles: [ddns]
     image: lscr.io/linuxserver/duckdns:latest
     container_name: duckdns
     restart: unless-stopped
@@ -33,20 +56,21 @@ services:
       - PUID=${PUID}
       - PGID=${PGID}
       - TZ=${TZ}
-      - SUBDOMAINS=${DUCKDNS_SUBDOMAIN}
-      - TOKEN=${DUCKDNS_TOKEN}
+      - SUBDOMAINS=${DUCKDNS_SUBDOMAIN:-}
+      - TOKEN=${DUCKDNS_TOKEN:-}
       - UPDATE_IP=ipv4
       - LOG_FILE=true
     volumes:
       - ./data/duckdns:/config
 
   caddy:
+    profiles: [ddns]
     image: caddy:2
     container_name: caddy
     restart: unless-stopped
     environment:
-      - DOMAIN=${DUCKDNS_SUBDOMAIN}.duckdns.org
-      - ACME_EMAIL=${ACME_EMAIL}
+      - DOMAIN=${DUCKDNS_SUBDOMAIN:-nonconfigurato}.duckdns.org
+      - ACME_EMAIL=${ACME_EMAIL:-}
     ports:
       - "80:80"
       - "443:443"
@@ -60,6 +84,7 @@ services:
 
   # Banna gli IP che sbagliano troppe volte il login su Jellyfin.
   fail2ban:
+    profiles: [ddns]
     image: crazymax/fail2ban:latest
     container_name: fail2ban
     restart: unless-stopped
